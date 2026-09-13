@@ -1,0 +1,370 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  CUSTOMER
+  PROVIDER
+  ADMIN
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAUSED
+  EXPIRED
+  CANCELLED
+}
+
+enum MealType {
+  LUNCH
+  DINNER
+  BOTH
+}
+
+enum DeliveryStatus {
+  SCHEDULED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  SKIPPED
+  CANCELLED
+  MISSED
+}
+
+enum FoodPreference {
+  VEG
+  NON_VEG
+  JAIN
+  VEGAN
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum WaitlistStatus {
+  WAITING
+  PROMOTED
+  CANCELLED
+}
+
+enum ComplaintCategory {
+  LATE_DELIVERY
+  MISSING_ITEM
+  WRONG_ITEM
+  FOOD_QUALITY_ISSUE
+  PACKAGING_ISSUE
+  DELIVERY_NOT_RECEIVED
+}
+
+enum PreferenceSignalType {
+  ACCEPTED
+  SWAPPED
+  SKIPPED
+}
+
+enum FeedbackTone {
+  POSITIVE
+  NEUTRAL
+  NEGATIVE
+}
+
+enum AllergyLogAction {
+  SUBSTITUTED
+  SKIPPED
+}
+
+model User {
+  id            String   @id @default(uuid())
+  name          String
+  email         String   @unique
+  phone         String   @unique
+  password      String
+  role          Role     @default(CUSTOMER)
+  walletBalance      Float    @default(0.0)
+  avatarUrl          String?
+  resetToken         String?
+  resetTokenExpires  DateTime?
+  createdAt          DateTime @default(now())
+
+  addresses     Address[]
+  allergies     Allergy[]
+  subscriptions Subscription[]
+  provider      ProviderProfile?
+  complaints         Complaint[]
+  walletLogs         WalletTransaction[]
+  notifications      Notification[]
+  preferenceSignals  PreferenceSignal[]
+  allergyLogs        AllergySubstitutionLog[]
+  addons             AddonOrder[]
+  waitlist           WaitlistEntry[]
+  reviews            Review[]
+}
+
+model Address {
+  id         String     @id @default(uuid())
+  userId     String
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label      String
+  building   String
+  street     String
+  area       String
+  city       String
+  pincode    String
+  landmark   String?
+  isDefault  Boolean    @default(false)
+  deliveries Delivery[]
+}
+
+model Allergy {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  allergen  String
+  severity  String   @default("HIGH")
+  createdAt DateTime @default(now())
+}
+
+model ProviderProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessName   String
+  description    String
+  fssaiLicense   String   @unique
+  isApproved     Boolean  @default(false)
+  isOperating    Boolean  @default(true)
+  lunchCapacity  Int      @default(100)
+  dinnerCapacity Int      @default(100)
+  pincodesServed String[]
+  cuisine        String   @default("South Indian")
+  foodType       String   @default("VEG")
+  rating         Float    @default(4.6)
+  imageUrl       String?
+  bankDetails    String?
+
+  plans         ProviderPlan[]
+  menus         WeeklyMenu[]
+  holidays      ProviderHoliday[]
+  subscriptions     Subscription[]
+  broadcasts        Broadcast[]
+  preferenceSignals PreferenceSignal[]
+  allergyLogs       AllergySubstitutionLog[]
+  waitlist          WaitlistEntry[]
+  reviews           Review[]
+  addons            AddonOrder[]
+}
+
+model ProviderPlan {
+  id           String          @id @default(uuid())
+  providerId   String
+  provider     ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  title        String
+  price        Float
+  mealType     MealType
+  durationDays Int
+}
+
+model ProviderHoliday {
+  id         String          @id @default(uuid())
+  providerId String
+  provider   ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  date       DateTime
+  reason     String
+}
+
+model Subscription {
+  id              String             @id @default(uuid())
+  customerId      String
+  customer        User               @relation(fields: [customerId], references: [id])
+  providerId      String
+  provider        ProviderProfile    @relation(fields: [providerId], references: [id])
+  startDate       DateTime
+  endDate         DateTime
+  mealType        MealType
+  status          SubscriptionStatus @default(ACTIVE)
+  autoRenew       Boolean            @default(false)
+  likes           String[]
+  dislikes        String[]
+  spicePreference String             @default("Medium")
+  quantity        String             @default("4 Roti")
+  foodPreference  FoodPreference     @default(VEG)
+  timeSlot        String             @default("12:00-12:30")
+
+  skips      SubscriptionSkip[]
+  pauses     SubscriptionPause[]
+  deliveries Delivery[]
+  addons     AddonOrder[]
+}
+
+model SubscriptionSkip {
+  id             String       @id @default(uuid())
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  skipDate       DateTime
+}
+
+model SubscriptionPause {
+  id             String       @id @default(uuid())
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  startDate      DateTime
+  endDate        DateTime
+  reason         String?
+}
+
+model WeeklyMenu {
+  id          String          @id @default(uuid())
+  providerId  String
+  provider    ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  date        DateTime
+  mealType    MealType
+  items       String[]
+  substitutes Json?
+}
+
+model Delivery {
+  id               String         @id @default(uuid())
+  subscriptionId   String
+  subscription     Subscription   @relation(fields: [subscriptionId], references: [id])
+  addressId        String
+  address          Address        @relation(fields: [addressId], references: [id])
+  deliveryDate     DateTime
+  mealType         MealType
+  status           DeliveryStatus @default(SCHEDULED)
+  substitutedItems Json?
+  isConflict       Boolean        @default(false)
+  notes            String?
+  photoUrl         String?
+  timeSlot         String?
+  complaints       Complaint[]
+  feedback         DeliveryFeedback?
+}
+
+model Complaint {
+  id          String            @id @default(uuid())
+  customerId  String
+  customer    User              @relation(fields: [customerId], references: [id])
+  deliveryId  String
+  delivery    Delivery          @relation(fields: [deliveryId], references: [id])
+  category    ComplaintCategory
+  description String
+  status      ComplaintStatus   @default(OPEN)
+  isResolved  Boolean           @default(false)
+  createdAt   DateTime          @default(now())
+}
+
+model WalletTransaction {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount    Float
+  type      String
+  reason    String
+  createdAt DateTime @default(now())
+}
+
+model Broadcast {
+  id         String          @id @default(uuid())
+  providerId String
+  provider   ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  message    String
+  createdAt  DateTime        @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model PreferenceSignal {
+  id         String               @id @default(uuid())
+  customerId String
+  customer   User                 @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  providerId String
+  provider   ProviderProfile      @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  item       String
+  type       PreferenceSignalType
+  sourceDate DateTime
+  createdAt  DateTime             @default(now())
+
+  @@index([customerId, type])
+  @@index([providerId, sourceDate])
+}
+
+model DeliveryFeedback {
+  id         String       @id @default(uuid())
+  deliveryId String       @unique
+  delivery   Delivery     @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  customerId String
+  tone       FeedbackTone
+  stars      Int          @default(5)
+  comment    String?
+  createdAt  DateTime     @default(now())
+}
+
+model AddonOrder {
+  id             String       @id @default(uuid())
+  customerId     String
+  customer       User         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  providerId     String
+  provider       ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  date           DateTime
+  item           String
+  price          Float
+  createdAt      DateTime     @default(now())
+}
+
+model WaitlistEntry {
+  id         String         @id @default(uuid())
+  customerId String
+  customer   User           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  providerId String
+  provider   ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  planId     String?
+  mealType   MealType
+  status     WaitlistStatus @default(WAITING)
+  createdAt  DateTime       @default(now())
+}
+
+model Review {
+  id         String          @id @default(uuid())
+  customerId String
+  customer   User            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  providerId String
+  provider   ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  stars      Int
+  comment    String?
+  createdAt  DateTime        @default(now())
+}
+
+model AllergySubstitutionLog {
+  id                String           @id @default(uuid())
+  customerId        String
+  customer          User             @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  providerId        String
+  provider          ProviderProfile  @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  deliveryId        String?
+  allergen          String
+  originalItem      String
+  substituteItem    String?
+  action            AllergyLogAction
+  date              DateTime
+  providerConfirmed Boolean          @default(false)
+  createdAt         DateTime         @default(now())
+}

@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: dabba-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install && npx prisma generate
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: USE_DUMMY_DATA
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+
+  - type: cron
+    name: dabba-daily-cron
+    runtime: node
+    rootDir: backend
+    schedule: "0 2 * * *"
+    buildCommand: npm install
+    startCommand: node src/cron-job.js
+    envVars:
+      - key: API_URL
+        sync: false
+      - key: CRON_SECRET
+        sync: false
