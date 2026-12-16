@@ -17,7 +17,7 @@ import OnboardingAllergies from "./pages/OnboardingAllergies";
 import Notifications from "./pages/Notifications";
 import Kitchen from "./pages/Kitchen";
 import MealPlannerRoute from "./pages/MealPlannerRoute";
-import Admin from "./pages/Admin";
+import AdminPortal from "./pages/AdminPortal";
 
 export default function App() {
   return (
@@ -39,7 +39,8 @@ export default function App() {
         <Route path="/notifications" element={<Protected><Notifications /></Protected>} />
         <Route path="/kitchen" element={<Protected roles={["PROVIDER"]}><Kitchen /></Protected>} />
         <Route path="/kitchen/planner" element={<Protected roles={["PROVIDER"]}><MealPlannerRoute /></Protected>} />
-        <Route path="/admin" element={<Protected roles={["ADMIN"]}><Admin /></Protected>} />
+        {/* /admin shows its own admin sign-in when signed out, then the portal. */}
+        <Route path="/admin" element={<AdminPortal />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
       </Route>

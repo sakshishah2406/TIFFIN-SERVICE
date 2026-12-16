@@ -2,7 +2,8 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getIntent } from "../lib/intent";
 
-const OPEN = ["/welcome", "/login", "/register"];
+// /admin has its own sign-in, so signed-out visitors stay on it instead of going to /welcome.
+const OPEN = ["/welcome", "/login", "/register", "/admin"];
 
 export default function IntentGate() {
   const { user, loading } = useAuth();
