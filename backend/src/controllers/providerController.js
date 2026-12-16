@@ -7,7 +7,8 @@ function decorateProvider(provider) {
 
 export async function listProviders(req, res) {
   const approvedOnly = req.query.all !== "1";
-  const where = approvedOnly ? { isApproved: true, isOperating: true } : {};
+  // Suspended providers' kitchens are hidden from customers.
+  const where = approvedOnly ? { isApproved: true, isOperating: true, user: { suspendedAt: null } } : {};
   if (req.query.cuisine) where.cuisine = req.query.cuisine;
   if (req.query.foodType) where.foodType = req.query.foodType;
   if (req.query.minRating) where.rating = { gte: Number(req.query.minRating) };

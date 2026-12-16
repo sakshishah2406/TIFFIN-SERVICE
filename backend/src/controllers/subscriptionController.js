@@ -53,12 +53,12 @@ export async function createSubscription(req, res) {
   } = req.body || {};
   const [plan, provider, address, user] = await Promise.all([
     prisma.providerPlan.findUnique({ where: { id: planId } }),
-    prisma.providerProfile.findUnique({ where: { id: providerId } }),
+    prisma.providerProfile.findUnique({ where: { id: providerId }, include: { user: { select: { suspendedAt: true } } } }),
     prisma.address.findFirst({ where: { id: addressId, userId: req.user.id, deletedAt: null } }),
     prisma.user.findUnique({ where: { id: req.user.id } }),
   ]);
 
-  if (!plan || !provider?.isApproved || !provider.isOperating) {
+  if (!plan || !provider?.isApproved || !provider.isOperating || provider.user?.suspendedAt) {
     return res.status(400).json({ message: "Plan is not available" });
   }
   if (!address) return res.status(400).json({ message: "Choose a delivery address" });

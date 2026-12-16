@@ -10,6 +10,7 @@ import { deliveriesRouter } from "./routes/deliveries.js";
 import { accountRouter } from "./routes/account.js";
 import { complaintsRouter } from "./routes/complaints.js";
 import { cronRouter } from "./routes/cron.js";
+import { adminRouter } from "./routes/admin.js";
 
 export function createApp() {
   const app = express();
@@ -38,6 +39,7 @@ export function createApp() {
   app.use("/api/account", accountRouter());
   app.use("/api/complaints", complaintsRouter());
   app.use("/api/cron", cronRouter());
+  app.use("/api/admin", adminRouter());
 
   app.use(prismaErrorHandler);
   return app;

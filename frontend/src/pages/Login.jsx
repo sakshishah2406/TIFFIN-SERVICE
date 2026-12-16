@@ -9,7 +9,11 @@ export default function Login() {
   const location = useLocation();
   const [identifier, setIdentifier] = useState("ananya@dabba.test");
   const [password, setPassword] = useState("password123");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => {
+    const reason = sessionStorage.getItem("dabba_signout_reason") || "";
+    sessionStorage.removeItem("dabba_signout_reason");
+    return reason;
+  });
 
   async function onSubmit(event) {
     event.preventDefault();

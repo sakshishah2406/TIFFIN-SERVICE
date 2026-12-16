@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { prisma } from "../config/db.js";
 
 export function signToken(user) {
   return jwt.sign(
@@ -8,18 +9,31 @@ export function signToken(user) {
   );
 }
 
-export function requireAuth(req, res, next) {
+export const SUSPENDED_MESSAGE = "This account is suspended. Contact Dabba support if you think this is a mistake.";
+
+export async function requireAuth(req, res, next) {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
   if (!token) {
     return res.status(401).json({ message: "Sign in to continue" });
   }
+  let claims;
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET);
-    return next();
+    claims = jwt.verify(token, process.env.JWT_SECRET);
   } catch {
     return res.status(401).json({ message: "Session expired. Please sign in again." });
   }
+
+  // Tokens live 7 days, so check the account on every request: suspension and role changes apply at once.
+  const account = await prisma.user.findUnique({
+    where: { id: claims.id },
+    select: { id: true, email: true, role: true, suspendedAt: true },
+  });
+  if (!account) return res.status(401).json({ message: "Session expired. Please sign in again." });
+  if (account.suspendedAt) return res.status(403).json({ message: SUSPENDED_MESSAGE, code: "SUSPENDED" });
+
+  req.user = { ...claims, id: account.id, email: account.email, role: account.role };
+  return next();
 }
 
 export function requireRole(...roles) {
@@ -39,8 +53,5 @@ export function requireCron(req, res, next) {
   return next();
 }
 
-export function publicUser(user) {
-  if (!user) return null;
-  const { password, ...safe } = user;
-  return safe;
-}
+// Single source of truth for what user data may leave the server.
+export { publicUser } from "../utils/publicUser.js";

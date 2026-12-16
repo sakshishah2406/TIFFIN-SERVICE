@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "../config/db.js";
-import { signToken } from "../middleware/auth.js";
+import { signToken, SUSPENDED_MESSAGE } from "../middleware/auth.js";
 import { publicUser } from "../utils/publicUser.js";
 
 const STANDARD_ALLERGENS = ["Peanut", "Dairy", "Gluten", "Soy", "Shellfish"];
@@ -86,6 +86,9 @@ export async function login(req, res) {
   const user = await findUserByLogin(loginIdentifier(req.body));
   if (!user || !(await bcrypt.compare(password || "", user.password))) {
     return res.status(401).json({ message: "Invalid email, user ID, or password" });
+  }
+  if (user.suspendedAt) {
+    return res.status(403).json({ message: SUSPENDED_MESSAGE, code: "SUSPENDED" });
   }
   return res.json({ token: signToken(user), user: publicUser(user) });
 }

@@ -94,6 +94,8 @@ model User {
   avatarUrl          String?
   resetToken         String?
   resetTokenExpires  DateTime?
+  suspendedAt        DateTime?
+  suspendedReason    String?
   createdAt          DateTime @default(now())
 
   addresses     Address[]
