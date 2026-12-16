@@ -10,6 +10,7 @@ import {
   listProviders,
   setProviderApproval,
   shutdownProvider,
+  upsertReview,
 } from "../controllers/providerController.js";
 import { enrichCookingPlanner, providerInsights } from "../controllers/insightsController.js";
 import { addHoliday, createBroadcast, removeHoliday, upsertMenu } from "../controllers/menuController.js";
@@ -31,6 +32,7 @@ export function providersRouter() {
   router.post("/me/broadcasts", requireAuth, requireRole("PROVIDER"), asyncHandler(createBroadcast));
   router.patch("/:id/approval", requireAuth, requireRole("ADMIN"), asyncHandler(setProviderApproval));
   router.post("/:id/shutdown", requireAuth, requireRole("ADMIN"), asyncHandler(shutdownProvider));
+  router.post("/:id/reviews", requireAuth, requireRole("CUSTOMER"), asyncHandler(upsertReview));
   router.get("/:id", asyncHandler(getProvider));
   return router;
 }

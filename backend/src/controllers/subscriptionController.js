@@ -5,6 +5,8 @@ import { dateRangesOverlap, mealTypesOverlap, OUT_OF_AREA_FEE } from "../utils/s
 import { isAtCapacity } from "../services/capacity.js";
 import { cancelSubscriptionWithRefund, creditOnce, pickRenewalPlan, renewFromWallet, skipCreditReason } from "../services/billing.js";
 import { SKIP_CREDIT } from "../services/allergySafety.js";
+import { addDays, endOfDay, startOfDay } from "../utils/dates.js";
+import { cutoffStatus } from "../utils/cutoff.js";
 
 function decorate(sub) {
   return {
@@ -256,14 +258,29 @@ export async function pauseSubscription(req, res) {
     return res.status(400).json({ message: `Only an active subscription can be paused (this one is ${existing.status.toLowerCase()}).` });
   }
 
+  const pauseStart = new Date(req.body?.startDate);
+  const pauseEnd = new Date(req.body?.endDate);
+  if (Number.isNaN(pauseStart.getTime()) || Number.isNaN(pauseEnd.getTime()) || pauseEnd < pauseStart) {
+    return res.status(400).json({ message: "Choose a pause start and an end on or after it" });
+  }
+
   const subscription = await prisma.$transaction(async (tx) => {
     await tx.subscriptionPause.create({
       data: {
         subscriptionId: existing.id,
-        startDate: new Date(req.body.startDate),
-        endDate: new Date(req.body.endDate),
+        startDate: pauseStart,
+        endDate: pauseEnd,
         reason: req.body.reason || "Personal",
       },
+    });
+    // Tomorrow's tickets may already be generated; paused days must not go out.
+    await tx.delivery.updateMany({
+      where: {
+        subscriptionId: existing.id,
+        status: "SCHEDULED",
+        deliveryDate: { gte: startOfDay(pauseStart), lte: endOfDay(pauseEnd) },
+      },
+      data: { status: "CANCELLED", notes: "Paused" },
     });
     return tx.subscription.update({
       where: { id: existing.id },
@@ -275,6 +292,71 @@ export async function pauseSubscription(req, res) {
   return res.json({ subscription: decorate(subscription) });
 }
 
+/**
+ * Extend the current pause. Body: { endDate: "YYYY-MM-DD" } or { days: n } (days added to the current end).
+ * The first newly paused day must still be before its cutoff, and the pause can't run past the plan's end.
+ */
+export async function extendPause(req, res) {
+  const existing = await prisma.subscription.findFirst({
+    where: { id: req.params.id, customerId: req.user.id },
+    include: { pauses: { orderBy: { endDate: "desc" }, take: 1 } },
+  });
+  if (!existing) return res.status(404).json({ message: "Subscription not found" });
+  if (existing.status !== "PAUSED") {
+    return res.status(400).json({ message: "Only a paused subscription can have its pause extended" });
+  }
+  const pause = existing.pauses[0];
+  // A pause that ended yesterday is still current until tonight's run resumes the plan.
+  if (!pause || startOfDay(pause.endDate) < addDays(new Date(), -1)) {
+    return res.status(400).json({ message: "No current pause to extend" });
+  }
+
+  const currentEnd = startOfDay(pause.endDate);
+  let newEnd = null;
+  if (req.body?.endDate) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(req.body.endDate));
+    if (match) newEnd = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  } else if (Number.isInteger(Number(req.body?.days)) && Number(req.body.days) > 0) {
+    newEnd = addDays(currentEnd, Number(req.body.days));
+  }
+  if (!newEnd) return res.status(400).json({ message: "Give a new end date (YYYY-MM-DD) or a number of days" });
+  if (newEnd <= currentEnd) {
+    return res.status(400).json({ message: "The new end must be after the current pause end" });
+  }
+  if (newEnd > startOfDay(existing.endDate)) {
+    return res.status(400).json({
+      message: `Your plan ends on ${startOfDay(existing.endDate).toLocaleDateString("en-IN")}. Pause up to then, or cancel instead.`,
+    });
+  }
+
+  const firstNewDay = addDays(currentEnd, 1);
+  const cutoff = cutoffStatus(firstNewDay, existing.mealType);
+  if (cutoff.closed) return res.status(400).json({ message: cutoff.message });
+
+  const subscription = await prisma.$transaction(async (tx) => {
+    await tx.subscriptionPause.update({ where: { id: pause.id }, data: { endDate: newEnd } });
+    await tx.delivery.updateMany({
+      where: {
+        subscriptionId: existing.id,
+        status: "SCHEDULED",
+        deliveryDate: { gte: firstNewDay, lte: endOfDay(newEnd) },
+      },
+      data: { status: "CANCELLED", notes: "Paused" },
+    });
+    return tx.subscription.update({
+      where: { id: existing.id },
+      data: { status: "PAUSED" },
+      include: { customer: true, provider: { include: { plans: true } }, skips: true, pauses: true },
+    });
+  });
+
+  return res.json({
+    subscription: decorate(subscription),
+    pauseEnd: newEnd,
+    message: `Pause extended. Deliveries resume on ${addDays(newEnd, 1).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}.`,
+  });
+}
+
 export async function resumeSubscription(req, res) {
   const existing = await prisma.subscription.findFirst({
     where: { id: req.params.id, customerId: req.user.id },
@@ -284,10 +366,19 @@ export async function resumeSubscription(req, res) {
     return res.status(400).json({ message: `Only a paused subscription can be resumed (this one is ${existing.status.toLowerCase()}).` });
   }
 
-  const subscription = await prisma.subscription.update({
-    where: { id: existing.id },
-    data: { status: "ACTIVE" },
-    include: { customer: true, provider: { include: { plans: true } }, skips: true, pauses: true },
+  // End the pause now; otherwise the nightly run keeps honouring its original end date.
+  const today = startOfDay();
+  const subscription = await prisma.$transaction(async (tx) => {
+    await tx.subscriptionPause.deleteMany({ where: { subscriptionId: existing.id, startDate: { gte: today } } });
+    await tx.subscriptionPause.updateMany({
+      where: { subscriptionId: existing.id, startDate: { lt: today }, endDate: { gte: today } },
+      data: { endDate: addDays(today, -1) },
+    });
+    return tx.subscription.update({
+      where: { id: existing.id },
+      data: { status: "ACTIVE" },
+      include: { customer: true, provider: { include: { plans: true } }, skips: true, pauses: true },
+    });
   });
   return res.json({ subscription: decorate(subscription) });
 }

@@ -32,7 +32,7 @@ function dislikeHits(menuItems, dislikes) {
  */
 export const runDailyDeliveryGeneration = async (targetDate = new Date()) => {
   const { startOfDay, endOfDay } = dayBounds(targetDate);
-  const stats = { created: 0, skipped: 0, credited: 0, conflicts: 0, substitutions: 0 };
+  const stats = { created: 0, skipped: 0, credited: 0, conflicts: 0, substitutions: 0, unserviceable: 0 };
 
   const activeSubscriptions = await prisma.subscription.findMany({
     where: {
@@ -42,7 +42,7 @@ export const runDailyDeliveryGeneration = async (targetDate = new Date()) => {
       provider: { isOperating: true },
     },
     include: {
-      provider: { select: { businessName: true } },
+      provider: { select: { businessName: true, pincodesServed: true } },
       customer: {
         include: {
           allergies: true,
@@ -91,6 +91,18 @@ export const runDailyDeliveryGeneration = async (targetDate = new Date()) => {
 
     const defaultAddress = sub.customer.addresses[0];
     if (!defaultAddress) continue;
+
+    // The customer may have changed their default address since subscribing.
+    if (!sub.provider.pincodesServed.includes(defaultAddress.pincode)) {
+      const dateLabel = startOfDay.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+      const title = "Delivery address not served";
+      const message = `${sub.provider.businessName} doesn't deliver to ${defaultAddress.pincode} (${defaultAddress.label}), so ${dateLabel}'s dabba was not scheduled. Set a served address as your default to keep deliveries going.`;
+      const alreadyTold = await prisma.notification.findFirst({ where: { userId: sub.customerId, title, message } });
+      if (!alreadyTold) await prisma.notification.create({ data: { userId: sub.customerId, title, message } });
+      stats.unserviceable += 1;
+      stats.skipped += 1;
+      continue;
+    }
 
     for (const mealType of mealSlots(sub.mealType)) {
       const existing = await prisma.delivery.findFirst({
@@ -202,7 +214,7 @@ export const runDailyDeliveryGeneration = async (targetDate = new Date()) => {
   return {
     date: startOfDay.toISOString().split("T")[0],
     ...stats,
-    summary: `Delivery engine: scheduled ${stats.created}, skipped ${stats.skipped}, credited ${stats.credited}, conflicts ${stats.conflicts}.`,
+    summary: `Delivery engine: scheduled ${stats.created}, skipped ${stats.skipped}, credited ${stats.credited}, conflicts ${stats.conflicts}, address not served ${stats.unserviceable}.`,
   };
 };
 

@@ -31,7 +31,7 @@ export async function listProviders(req, res) {
 export async function getProvider(req, res) {
   const provider = await prisma.providerProfile.findUnique({
     where: { id: req.params.id },
-    include: { plans: true, reviews: { include: { customer: { select: { name: true } } } }, user: { select: { id: true, name: true, email: true } } },
+    include: { plans: true, reviews: { include: { customer: { select: { name: true } } }, orderBy: { createdAt: "desc" } }, user: { select: { id: true, name: true, email: true } } },
   });
   if (!provider) return res.status(404).json({ message: "Kitchen not found" });
   const [menus, broadcasts] = await Promise.all([
@@ -262,4 +262,46 @@ export async function assertOwnKitchen(req, res, next) {
     return res.status(403).json({ error: "You can only view your own kitchen planner" });
   }
   return next();
+}
+
+/**
+ * Create or update the customer's review of a kitchen. Only customers who have received
+ * at least one meal from it can review; one review per customer per kitchen.
+ * The kitchen's rating becomes the average of its reviews.
+ */
+export async function upsertReview(req, res) {
+  const stars = Number(req.body?.stars);
+  const comment = String(req.body?.comment || "").trim().slice(0, 500);
+  if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
+    return res.status(400).json({ message: "Choose 1 to 5 stars" });
+  }
+
+  const provider = await prisma.providerProfile.findUnique({ where: { id: req.params.id } });
+  if (!provider) return res.status(404).json({ message: "Kitchen not found" });
+
+  const delivered = await prisma.delivery.count({
+    where: { status: "DELIVERED", subscription: { customerId: req.user.id, providerId: provider.id } },
+  });
+  if (!delivered) {
+    return res.status(403).json({ message: "You can review this kitchen after your first dabba from it is delivered" });
+  }
+
+  const existing = await prisma.review.findFirst({
+    where: { customerId: req.user.id, providerId: provider.id },
+  });
+  const review = existing
+    ? await prisma.review.update({ where: { id: existing.id }, data: { stars, comment: comment || null } })
+    : await prisma.review.create({
+        data: { customerId: req.user.id, providerId: provider.id, stars, comment: comment || null },
+      });
+
+  const { _avg, _count } = await prisma.review.aggregate({
+    where: { providerId: provider.id },
+    _avg: { stars: true },
+    _count: { _all: true },
+  });
+  const rating = Math.round((_avg.stars || 0) * 10) / 10;
+  await prisma.providerProfile.update({ where: { id: provider.id }, data: { rating } });
+
+  return res.status(existing ? 200 : 201).json({ review, rating, reviewCount: _count._all });
 }

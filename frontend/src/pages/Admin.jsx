@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import api from "../api/client";
 import StatusPill from "../components/StatusPill";
+import ComplaintCard from "../components/ComplaintCard";
 
 export default function Admin() {
   const [board, setBoard] = useState(null);
@@ -26,11 +27,6 @@ export default function Admin() {
       headers: { "x-cron-secret": "dabba-local-cron-secret" },
     });
     setSummary(data.summary);
-    await load();
-  }
-
-  async function resolve(id) {
-    await api.post(`/api/complaints/${id}/resolve`);
     await load();
   }
 
@@ -108,15 +104,7 @@ export default function Admin() {
         <h2 className="font-display text-2xl">Complaints</h2>
         <div className="mt-4 space-y-3">
           {board.complaints.map((complaint) => (
-            <article key={complaint.id} className="paper-card rounded-3xl p-5">
-              <p className="text-xs uppercase tracking-wider text-rust">{complaint.category.replaceAll("_", " ")}</p>
-              <p className="mt-2 text-sm">{complaint.description}</p>
-              {!complaint.isResolved && (
-                <button type="button" onClick={() => resolve(complaint.id)} className="mt-3 rounded-full bg-ink px-3 py-1.5 text-xs text-cream">
-                  Resolve
-                </button>
-              )}
-            </article>
+            <ComplaintCard key={complaint.id} complaint={complaint} canManage onChange={load} />
           ))}
         </div>
       </section>

@@ -1,5 +1,21 @@
 import { prisma } from "../config/db.js";
 
+/** Kitchens on the customer's live plans that don't deliver to this pincode. */
+async function kitchensNotServing(userId, pincode) {
+  const subs = await prisma.subscription.findMany({
+    where: { customerId: userId, status: { in: ["ACTIVE", "PAUSED"] } },
+    select: { provider: { select: { businessName: true, pincodesServed: true } } },
+  });
+  return [...new Set(subs.filter((row) => !row.provider.pincodesServed.includes(pincode)).map((row) => row.provider.businessName))];
+}
+
+async function defaultAddressWarning(userId, address) {
+  if (!address.isDefault) return null;
+  const kitchens = await kitchensNotServing(userId, address.pincode);
+  if (!kitchens.length) return null;
+  return `${kitchens.join(", ")} ${kitchens.length === 1 ? "doesn't" : "don't"} deliver to ${address.pincode}. Daily dabbas will be skipped while this is your default address. Pick a served address as default, or use "Send today to" for one-off days.`;
+}
+
 export async function listAddresses(req, res) {
   const addresses = await prisma.address.findMany({
     where: { userId: req.user.id, deletedAt: null },
@@ -28,7 +44,7 @@ export async function addAddress(req, res) {
       isDefault: Boolean(req.body.isDefault),
     },
   });
-  return res.status(201).json({ address });
+  return res.status(201).json({ address, warning: await defaultAddressWarning(req.user.id, address) });
 }
 
 export async function updateAddress(req, res) {
@@ -78,7 +94,7 @@ export async function updateAddress(req, res) {
       isDefault,
     },
   });
-  return res.json({ address });
+  return res.json({ address, warning: await defaultAddressWarning(req.user.id, address) });
 }
 
 const OPEN_DELIVERY = ["SCHEDULED", "PREPARING", "OUT_FOR_DELIVERY"];

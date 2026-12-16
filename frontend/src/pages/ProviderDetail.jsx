@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { kitchenImage } from "../lib/kitchenImages";
+import ReviewSection from "../components/ReviewSection";
 
 export default function ProviderDetail() {
   const { id } = useParams();
@@ -83,13 +84,15 @@ export default function ProviderDetail() {
         <p className="mt-4 text-sm text-ink/50">
           {provider.cuisine || "Home kitchen"} · {provider.foodType || "VEG"} · {provider.rating || "4.6"}★ · Lunch cap {provider.lunchCapacity} · {provider.pincodesServed.join(", ")}
         </p>
-        {provider.reviews?.length > 0 && (
-          <div className="mt-4 space-y-2">
-            {provider.reviews.slice(0, 3).map((review) => (
-              <p key={review.id} className="text-sm text-ink/60">{review.stars}★ {review.customer?.name}: {review.comment}</p>
-            ))}
-          </div>
-        )}
+        <ReviewSection
+          key={`${provider.id}-${user?.id || "guest"}`}
+          provider={provider}
+          user={user}
+          onSaved={async () => {
+            const res = await api.get(`/api/providers/${id}`);
+            setData(res.data);
+          }}
+        />
         <h2 className="mt-8 font-display text-2xl">Weekly menu</h2>
         <div className="mt-4 space-y-3">
           {menus.map((menu) => (

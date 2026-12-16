@@ -7,6 +7,7 @@ import {
   changeDeliveryAddress,
   createAddon,
   createSubscription,
+  extendPause,
   listAddons,
   listSubscriptions,
   pauseSubscription,
@@ -23,6 +24,7 @@ export function subscriptionsRouter() {
   router.patch("/:id", requireAuth, requireRole("CUSTOMER"), asyncHandler(updateSubscription));
   router.post("/:id/skip", requireAuth, requireRole("CUSTOMER"), validateCutoff, asyncHandler(skipSubscription));
   router.post("/:id/pause", requireAuth, requireRole("CUSTOMER"), validateCutoff, asyncHandler(pauseSubscription));
+  router.post("/:id/pause/extend", requireAuth, requireRole("CUSTOMER"), asyncHandler(extendPause));
   router.post("/:id/resume", requireAuth, requireRole("CUSTOMER"), asyncHandler(resumeSubscription));
   router.post("/:id/cancel", requireAuth, requireRole("CUSTOMER"), asyncHandler(cancelSubscription));
   router.post("/:id/renew", requireAuth, requireRole("CUSTOMER"), asyncHandler(renewSubscription));

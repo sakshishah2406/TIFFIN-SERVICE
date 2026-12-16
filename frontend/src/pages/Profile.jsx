@@ -26,6 +26,7 @@ export default function Profile() {
   const [phone, setPhone] = useState(user?.phone || "");
   const [otherAllergy, setOtherAllergy] = useState("");
   const [addressError, setAddressError] = useState("");
+  const [addressWarning, setAddressWarning] = useState("");
   const [removingId, setRemovingId] = useState("");
   const [editingId, setEditingId] = useState("");
   const [savingId, setSavingId] = useState("");
@@ -59,7 +60,9 @@ export default function Profile() {
   async function addAddress(event) {
     event.preventDefault();
     setAddressError("");
-    await api.post("/api/account/addresses", address);
+    setAddressWarning("");
+    const { data } = await api.post("/api/account/addresses", address);
+    setAddressWarning(data.warning || "");
     setAddress({ ...blankAddress, isDefault: addresses.length === 0 });
     await load();
   }
@@ -85,7 +88,9 @@ export default function Profile() {
     setAddressError("");
     setSavingId(editingId);
     try {
-      await api.patch(`/api/account/addresses/${editingId}`, draft);
+      setAddressWarning("");
+      const { data } = await api.patch(`/api/account/addresses/${editingId}`, draft);
+      setAddressWarning(data.warning || "");
       setEditingId("");
       await load();
     } catch (error) {
@@ -209,6 +214,7 @@ export default function Profile() {
         <section>
           <h2 className="font-display text-2xl">Addresses</h2>
           {addressError && <p className="mt-3 text-sm text-rust">{addressError}</p>}
+          {addressWarning && <p className="mt-3 rounded-2xl bg-saffron/10 px-4 py-3 text-sm text-ink">{addressWarning}</p>}
           <ul className="mt-4 space-y-2">
             {addresses.map((row) => (
               <li key={row.id} className="paper-card rounded-2xl px-4 py-3 text-sm">

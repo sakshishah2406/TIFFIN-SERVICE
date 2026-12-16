@@ -93,10 +93,39 @@ export default function Dashboard() {
     }
   }
 
+  function currentPauseEnd(sub) {
+    const ends = (sub.pauses || []).map((row) => new Date(row.endDate)).sort((a, b) => b - a);
+    return ends[0] || null;
+  }
+
+  async function extendPause(sub) {
+    setError("");
+    setNotice("");
+    const answer = window.prompt("Extend the pause by how many days?", "3");
+    if (answer === null) return;
+    const days = Number(answer);
+    if (!Number.isInteger(days) || days < 1) {
+      setError("Enter a whole number of days, like 3");
+      return;
+    }
+    try {
+      const { data } = await api.post(`/api/subscriptions/${sub.id}/pause/extend`, { days });
+      setNotice(data.message);
+      await reload();
+    } catch (err) {
+      setError(cutoffError(err));
+    }
+  }
+
   async function resume(id) {
-    await api.post(`/api/subscriptions/${id}/resume`);
-    const { data } = await api.get("/api/subscriptions");
-    setSubscriptions(data.subscriptions);
+    setError("");
+    setNotice("");
+    try {
+      await api.post(`/api/subscriptions/${id}/resume`);
+      await reload();
+    } catch (err) {
+      setError(cutoffError(err));
+    }
   }
 
   async function cancel(sub) {
@@ -242,6 +271,11 @@ export default function Dashboard() {
               </div>
               <StatusPill value={sub.status} />
             </div>
+            {sub.status === "PAUSED" && currentPauseEnd(sub) && (
+              <p className="mt-3 text-sm text-ink/65">
+                Paused until {currentPauseEnd(sub).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}
+              </p>
+            )}
             <p className="mt-3 text-sm text-ink/65">
               {sub.foodPreference || "VEG"} · {sub.quantity || "4 Roti"} · {sub.timeSlot || "12:00-12:30"} · {sub.autoRenew ? "Auto renew" : "Manual renew"}
             </p>
@@ -257,9 +291,14 @@ export default function Dashboard() {
                 Skip tomorrow
               </button>
               {sub.status === "PAUSED" ? (
-                <button type="button" onClick={() => resume(sub.id)} className="rounded-full bg-ink px-4 py-2 text-sm text-cream">
-                  Resume
-                </button>
+                <>
+                  <button type="button" onClick={() => resume(sub.id)} className="rounded-full bg-ink px-4 py-2 text-sm text-cream">
+                    Resume
+                  </button>
+                  <button type="button" onClick={() => extendPause(sub)} className="rounded-full border border-ink/10 px-4 py-2 text-sm">
+                    Extend pause
+                  </button>
+                </>
               ) : (
                 <button type="button" onClick={() => pause(sub)} className="rounded-full border border-ink/10 px-4 py-2 text-sm">
                   Pause 5 days

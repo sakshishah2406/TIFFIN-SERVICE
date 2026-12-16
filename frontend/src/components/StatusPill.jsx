@@ -8,6 +8,10 @@ const tones = {
   OUT_FOR_DELIVERY: "bg-leaf/10 text-leaf",
   DELIVERED: "bg-ink/5 text-ink/70",
   SKIPPED: "bg-ink/5 text-ink/50",
+  MISSED: "bg-rust/10 text-rust",
+  OPEN: "bg-rust/10 text-rust",
+  IN_PROGRESS: "bg-saffron/15 text-saffron",
+  RESOLVED: "bg-leaf/10 text-leaf",
 };
 
 export default function StatusPill({ value }) {

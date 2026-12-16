@@ -44,7 +44,7 @@ export async function adminBoard(_req, res) {
   const [providers, complaints, subscriptions, users, credits] = await Promise.all([
     prisma.providerProfile.findMany({ include: { plans: true, user: { select: { name: true, email: true } } } }),
     prisma.complaint.findMany({
-      include: { customer: true, delivery: true },
+      include: { customer: true, delivery: { include: { subscription: { include: { provider: true } } } } },
       orderBy: { createdAt: "desc" },
     }),
     prisma.subscription.findMany({
