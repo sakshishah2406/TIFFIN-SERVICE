@@ -12,6 +12,10 @@ export default function IntentGate() {
     return <p className="py-20 text-center text-ink/50">Opening the dabba…</p>;
   }
 
+  if (user?.role === "CUSTOMER" && user.allergyOnboarded === false && location.pathname !== "/onboarding/allergies") {
+    return <Navigate to="/onboarding/allergies" replace />;
+  }
+
   if (user && location.pathname === "/welcome") {
     const home = user.role === "PROVIDER" ? "/kitchen" : user.role === "ADMIN" ? "/admin" : "/dashboard";
     return <Navigate to={home} replace />;

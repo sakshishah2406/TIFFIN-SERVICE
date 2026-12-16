@@ -13,6 +13,7 @@ import Deliveries from "./pages/Deliveries";
 import Wallet from "./pages/Wallet";
 import Complaints from "./pages/Complaints";
 import Profile from "./pages/Profile";
+import OnboardingAllergies from "./pages/OnboardingAllergies";
 import Notifications from "./pages/Notifications";
 import Kitchen from "./pages/Kitchen";
 import MealPlannerRoute from "./pages/MealPlannerRoute";
@@ -29,6 +30,7 @@ export default function App() {
         <Route path="/providers/:id" element={<ProviderDetail />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/onboarding/allergies" element={<Protected roles={["CUSTOMER"]}><OnboardingAllergies /></Protected>} />
         <Route path="/dashboard" element={<Protected roles={["CUSTOMER"]}><Dashboard /></Protected>} />
         <Route path="/deliveries" element={<Protected roles={["CUSTOMER", "PROVIDER", "ADMIN"]}><Deliveries /></Protected>} />
         <Route path="/wallet" element={<Protected roles={["CUSTOMER"]}><Wallet /></Protected>} />

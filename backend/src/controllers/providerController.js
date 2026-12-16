@@ -95,7 +95,7 @@ export async function kitchenBoard(req, res) {
     prisma.weeklyMenu.findMany({
       where: { providerId: provider.id, date: { gte: start, lte: end } },
     }),
-    prisma.providerHoliday.findMany({ where: { providerId: provider.id } }),
+    prisma.providerHoliday.findMany({ where: { providerId: provider.id, date: { gte: start } }, orderBy: { date: "asc" } }),
     prisma.broadcast.findMany({ where: { providerId: provider.id }, orderBy: { createdAt: "desc" } }),
     prisma.delivery.findMany({
       where: {

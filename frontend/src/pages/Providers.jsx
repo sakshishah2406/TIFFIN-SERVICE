@@ -31,12 +31,12 @@ export default function Providers() {
   return (
     <div>
       <p className="text-xs uppercase tracking-[0.2em] text-rust">Kitchens</p>
-      <h1 className="mt-2 font-display text-4xl">Home kitchens on the board</h1>
+      <h1 className="mt-2 font-display text-4xl">Home kitchens on DabbaFlow</h1>
       <KitchenFilters filters={filters} onChange={apply} />
       <div className="mt-8 grid gap-5 md:grid-cols-2">
         {providers.map((provider) => (
           <Link key={provider.id} to={`/providers/${provider.id}`}>
-            <ProviderCard provider={provider} />
+            <ProviderCard provider={provider} allProviders={providers} />
           </Link>
         ))}
         {providers.length === 0 && <p className="text-sm text-ink/50">No kitchens match those filters.</p>}

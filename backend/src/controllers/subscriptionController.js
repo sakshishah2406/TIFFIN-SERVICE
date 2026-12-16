@@ -1,9 +1,10 @@
 import { prisma } from "../config/db.js";
 import { publicUser } from "../utils/publicUser.js";
-import { addDays, daysBetween } from "../utils/dates.js";
 import { recordSkipSignals, seedDeclaredPreferences } from "../services/preferenceLearning.js";
 import { dateRangesOverlap, mealTypesOverlap, OUT_OF_AREA_FEE } from "../utils/subscriptionRules.js";
 import { isAtCapacity } from "../services/capacity.js";
+import { cancelSubscriptionWithRefund, creditOnce, pickRenewalPlan, renewFromWallet, skipCreditReason } from "../services/billing.js";
+import { SKIP_CREDIT } from "../services/allergySafety.js";
 
 function decorate(sub) {
   return {
@@ -51,7 +52,7 @@ export async function createSubscription(req, res) {
   const [plan, provider, address, user] = await Promise.all([
     prisma.providerPlan.findUnique({ where: { id: planId } }),
     prisma.providerProfile.findUnique({ where: { id: providerId } }),
-    prisma.address.findFirst({ where: { id: addressId, userId: req.user.id } }),
+    prisma.address.findFirst({ where: { id: addressId, userId: req.user.id, deletedAt: null } }),
     prisma.user.findUnique({ where: { id: req.user.id } }),
   ]);
 
@@ -160,6 +161,9 @@ export async function skipSubscription(req, res) {
     where: { id: req.params.id, customerId: req.user.id },
   });
   if (!existing) return res.status(400).json({ message: "Subscription not found" });
+  if (!["ACTIVE","PAUSED"].includes(existing.status)) {
+    return res.status(400).json({ message: `Can't skip a ${existing.status.toLowerCase()} subscription.` });
+  }
 
   const skipDate = new Date(req.body?.skipDate || req.body?.targetDate);
   const skip = await prisma.subscriptionSkip.create({
@@ -171,7 +175,7 @@ export async function skipSubscription(req, res) {
   const end = new Date(skipDate);
   end.setHours(23, 59, 59, 999);
 
-  await prisma.delivery.updateMany({
+  const skipped = await prisma.delivery.updateMany({
     where: {
       subscriptionId: existing.id,
       deliveryDate: { gte: start, lte: end },
@@ -180,8 +184,19 @@ export async function skipSubscription(req, res) {
     data: { status: "SKIPPED", notes: "Customer skip" },
   });
 
+  // The nightly run credits skips for days it generates; if that day was already generated, credit now.
+  // Same reason text as the engine, so the day is never paid twice.
+  let credited = false;
+  if (skipped.count > 0) {
+    credited = await creditOnce({
+      userId: existing.customerId,
+      amount: SKIP_CREDIT,
+      reason: skipCreditReason({ date: start.toISOString().split("T")[0], mealType: existing.mealType, subscriptionId: existing.id }),
+    });
+  }
+
   await recordSkipSignals(existing, skipDate);
-  return res.status(201).json({ skip });
+  return res.status(201).json({ skip, credited: credited ? SKIP_CREDIT : 0 });
 }
 
 export async function renewSubscription(req, res) {
@@ -190,48 +205,45 @@ export async function renewSubscription(req, res) {
     include: { provider: { include: { plans: true } } },
   });
   if (!existing) return res.status(400).json({ message: "Subscription not found" });
+  if (existing.status === "CANCELLED") {
+    return res.status(400).json({ message: "A cancelled subscription can't be renewed. Subscribe again from the kitchen page." });
+  }
 
-  const plan =
-    existing.provider.plans.find((row) => row.id === req.body?.planId) ||
-    existing.provider.plans.find((row) => row.mealType === existing.mealType && row.durationDays >= 28) ||
-    existing.provider.plans.find((row) => row.mealType === existing.mealType) ||
-    existing.provider.plans[0];
+  const plan = pickRenewalPlan(existing, existing.provider.plans, req.body?.planId);
   if (!plan) return res.status(400).json({ message: "No plan available to renew" });
 
-  const user = await prisma.user.findUnique({ where: { id: req.user.id } });
-  if (user.walletBalance < plan.price) {
+  const result = await renewFromWallet(existing, plan, { autoRenew: true });
+  if (!result.ok) {
     return res.status(400).json({ message: "Wallet does not have enough balance to renew" });
   }
 
-  const duration = plan.durationDays || daysBetween(existing.startDate, existing.endDate) || 30;
-  const base = existing.endDate > new Date() ? existing.endDate : new Date();
-  const subscription = await prisma.$transaction(async (tx) => {
-    await tx.user.update({
-      where: { id: user.id },
-      data: { walletBalance: { decrement: plan.price } },
-    });
-    await tx.walletTransaction.create({
-      data: {
-        userId: user.id,
-        amount: plan.price,
-        type: "DEBIT",
-        reason: `Renewal · ${existing.provider.businessName} · ${plan.title}`,
-      },
-    });
-    return tx.subscription.update({
-      where: { id: existing.id },
-      data: {
-        status: "ACTIVE",
-        autoRenew: true,
-        endDate: addDays(base, duration),
-      },
-      include: { customer: true, provider: { include: { plans: true } }, skips: true, pauses: true },
-    });
-  });
-
   return res.json({
-    subscription: decorate(subscription),
+    subscription: decorate(result.subscription),
     message: "Renew now and keep your delivery schedule uninterrupted.",
+  });
+}
+
+export async function cancelSubscription(req, res) {
+  const existing = await prisma.subscription.findFirst({
+    where: { id: req.params.id, customerId: req.user.id },
+    include: { provider: { include: { plans: true } } },
+  });
+  if (!existing) return res.status(404).json({ message: "Subscription not found" });
+  if (!["ACTIVE", "PAUSED"].includes(existing.status)) {
+    return res.status(400).json({ message: `This subscription is already ${existing.status.toLowerCase()}.` });
+  }
+
+  const result = await cancelSubscriptionWithRefund(existing, {
+    reason: req.body?.reason ? `Cancelled by customer: ${req.body.reason}` : "Cancelled by customer",
+  });
+  return res.json({
+    subscription: decorate(result.subscription),
+    refund: result.refund,
+    refundDays: result.refundDays,
+    cancelledDeliveries: result.cancelledDeliveries,
+    message: result.refund > 0
+      ? `Cancelled. ₹${result.refund} for ${result.refundDays} unserved day${result.refundDays === 1 ? "" : "s"} was added to your wallet.`
+      : "Cancelled. No unserved days were left to refund.",
   });
 }
 
@@ -240,6 +252,9 @@ export async function pauseSubscription(req, res) {
     where: { id: req.params.id, customerId: req.user.id },
   });
   if (!existing) return res.status(400).json({ message: "Subscription not found" });
+  if (!["ACTIVE"].includes(existing.status)) {
+    return res.status(400).json({ message: `Only an active subscription can be paused (this one is ${existing.status.toLowerCase()}).` });
+  }
 
   const subscription = await prisma.$transaction(async (tx) => {
     await tx.subscriptionPause.create({
@@ -265,6 +280,9 @@ export async function resumeSubscription(req, res) {
     where: { id: req.params.id, customerId: req.user.id },
   });
   if (!existing) return res.status(400).json({ message: "Subscription not found" });
+  if (!["PAUSED"].includes(existing.status)) {
+    return res.status(400).json({ message: `Only a paused subscription can be resumed (this one is ${existing.status.toLowerCase()}).` });
+  }
 
   const subscription = await prisma.subscription.update({
     where: { id: existing.id },
@@ -281,7 +299,7 @@ export async function changeDeliveryAddress(req, res) {
   if (!existing) return res.status(400).json({ message: "Subscription not found" });
 
   const address = await prisma.address.findFirst({
-    where: { id: req.body.addressId, userId: req.user.id },
+    where: { id: req.body.addressId, userId: req.user.id, deletedAt: null },
   });
   if (!address) return res.status(400).json({ message: "Address not found" });
 

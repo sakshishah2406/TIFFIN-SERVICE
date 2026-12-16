@@ -168,7 +168,16 @@ export async function createDummyStore() {
     mode: "dummy",
 
     async findUserByEmail(email) {
-      return users.find((user) => user.email.toLowerCase() === email.toLowerCase()) || null;
+      const value = String(email || "").trim();
+      if (!value) return null;
+      const lowered = value.toLowerCase();
+      const digits = value.replace(/\D/g, "").slice(-10);
+      return (
+        users.find((user) => user.email.toLowerCase() === lowered) ||
+        users.find((user) => user.id === value) ||
+        (digits.length === 10 && users.find((user) => String(user.phone || "").replace(/\D/g, "").endsWith(digits))) ||
+        null
+      );
     },
     async findUserByPhone(phone) {
       return users.find((user) => user.phone === phone) || null;
@@ -319,7 +328,7 @@ export async function createDummyStore() {
     },
 
     async listAddresses(userId) {
-      return addresses.filter((row) => row.userId === userId);
+      return addresses.filter((row) => row.userId === userId && !row.deletedAt);
     },
     async addAddress(userId, payload) {
       if (payload.isDefault) {
@@ -330,6 +339,52 @@ export async function createDummyStore() {
       const address = { id: randomUUID(), userId, landmark: payload.landmark || null, isDefault: Boolean(payload.isDefault), ...payload };
       addresses.push(address);
       return address;
+    },
+    async updateAddress(userId, id, payload) {
+      const address = addresses.find((row) => row.id === id && row.userId === userId && !row.deletedAt);
+      if (!address) throw new Error("Address not found");
+      if (payload.isDefault) {
+        addresses.filter((row) => row.userId === userId && !row.deletedAt).forEach((row) => {
+          row.isDefault = false;
+        });
+      }
+      Object.assign(address, {
+        label: payload.label,
+        building: payload.building,
+        street: payload.street,
+        area: payload.area,
+        city: payload.city,
+        pincode: payload.pincode,
+        landmark: payload.landmark || null,
+        isDefault: payload.isDefault === undefined ? address.isDefault : Boolean(payload.isDefault),
+      });
+      if (!address.isDefault && !addresses.some((row) => row.userId === userId && !row.deletedAt && row.isDefault)) {
+        address.isDefault = true;
+      }
+      return address;
+    },
+    async removeAddress(userId, id) {
+      const address = addresses.find((row) => row.id === id && row.userId === userId && !row.deletedAt);
+      if (!address) throw new Error("Address not found");
+      const others = addresses.filter((row) => row.userId === userId && row.id !== id && !row.deletedAt);
+      const fallback = others.find((row) => row.isDefault) || others[0];
+      const open = ["SCHEDULED", "PREPARING", "OUT_FOR_DELIVERY"];
+      const using = deliveries.filter((row) => row.addressId === id && open.includes(row.status));
+      if (using.length && !fallback) {
+        throw new Error("This is your only address and it still has scheduled dabbas. Add another address first.");
+      }
+      using.forEach((row) => {
+        row.addressId = fallback.id;
+      });
+      if (address.isDefault && fallback) fallback.isDefault = true;
+      const leftover = deliveries.some((row) => row.addressId === id);
+      if (leftover) {
+        address.deletedAt = new Date().toISOString();
+        address.isDefault = false;
+      } else {
+        const index = addresses.findIndex((row) => row.id === id);
+        if (index >= 0) addresses.splice(index, 1);
+      }
     },
     async listAllergies(userId) {
       return allergies.filter((row) => row.userId === userId);

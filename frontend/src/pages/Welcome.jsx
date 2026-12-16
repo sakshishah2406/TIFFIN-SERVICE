@@ -16,7 +16,7 @@ export default function Welcome() {
       <div className="flex items-center gap-3">
         <DabbaMark className="h-12 w-12" />
         <div>
-          <p className="font-display text-2xl">Dabba</p>
+          <p className="font-display text-2xl">DabbaFlow</p>
           <p className="text-[11px] uppercase tracking-[0.18em] text-ink/50">subscription kitchen</p>
         </div>
       </div>
@@ -45,7 +45,7 @@ export default function Welcome() {
           <ChefHat className="text-leaf" size={28} />
           <h2 className="mt-4 font-display text-3xl">I cook and deliver</h2>
           <p className="mt-2 text-sm leading-6 text-ink/65">
-            Put your kitchen on Dabba. Post menus, set capacity, and manage subscribers and deliveries.
+            Put your kitchen on DabbaFlow. Post menus, set capacity, and manage subscribers and deliveries.
           </p>
         </button>
       </div>

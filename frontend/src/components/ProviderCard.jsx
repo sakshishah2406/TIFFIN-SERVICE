@@ -1,14 +1,19 @@
 import React from "react";
 import { Star, Clock, ShieldCheck, MapPin } from "lucide-react";
+import { kitchenImage } from "../lib/kitchenImages";
 
-export default function ProviderCard({ provider }) {
+export default function ProviderCard({ provider, allProviders = [] }) {
   return (
     <div className="bg-white rounded-2xl overflow-hidden border border-slate-100 shadow-sm hover:shadow-xl transition-all duration-300 group cursor-pointer">
       <div className="relative h-48 bg-slate-200 overflow-hidden">
         <img
-          src={provider.imageUrl || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c"}
+          src={kitchenImage(provider, allProviders)}
           alt={provider.businessName}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          onError={(event) => {
+            event.currentTarget.onerror = null;
+            event.currentTarget.src = "https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=1200&q=80";
+          }}
         />
         <div className="absolute top-3 right-3 bg-white/90 backdrop-blur-md px-2.5 py-1 rounded-full text-xs font-bold text-slate-800 flex items-center gap-1 shadow-sm">
           <Star size={14} className="fill-amber-400 text-amber-400" />

@@ -4,17 +4,18 @@ import { publicUser } from "../utils/publicUser.js";
 import { notifyExpiringRenewals } from "../services/renewal.js";
 import { recordDeliverySignals, recordSkipSignals } from "../services/preferenceLearning.js";
 import { addDays, endOfDay, startOfDay } from "../utils/dates.js";
-import { autoResumePausedSubscriptions, expireEndedSubscriptions, sendPauseResumeReminders } from "../services/subscriptionLifecycle.js";
+import { autoRenewEndingSubscriptions, autoResumePausedSubscriptions, expireEndedSubscriptions, sendPauseResumeReminders } from "../services/subscriptionLifecycle.js";
 
 export async function runDaily(req, res) {
   const tomorrow = addDays(new Date(), 1);
+  const autoRenewed = await autoRenewEndingSubscriptions();
   const expired = await expireEndedSubscriptions();
   const resumed = await autoResumePausedSubscriptions();
   const pauseReminders = await sendPauseResumeReminders();
   const result = await runDailyDeliveryGeneration(tomorrow);
   const renewals = await notifyExpiringRenewals();
   await captureYesterdaySignals();
-  return res.json({ ...result, renewalReminders: renewals, expired, resumed, pauseReminders });
+  return res.json({ ...result, renewalReminders: renewals, autoRenewed, expired, resumed, pauseReminders });
 }
 
 async function captureYesterdaySignals() {

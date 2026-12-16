@@ -7,7 +7,7 @@ export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState("ananya@dabba.test");
+  const [identifier, setIdentifier] = useState("ananya@dabba.test");
   const [password, setPassword] = useState("password123");
   const [error, setError] = useState("");
 
@@ -15,7 +15,7 @@ export default function Login() {
     event.preventDefault();
     setError("");
     try {
-      const user = await login(email, password);
+      const user = await login(identifier, password);
       const fallback = user.role === "ADMIN" ? "/admin" : user.role === "PROVIDER" ? "/kitchen" : "/dashboard";
       navigate(location.state?.from || fallback);
     } catch (err) {
@@ -27,12 +27,19 @@ export default function Login() {
     <div className="mx-auto max-w-md">
       <h1 className="font-display text-4xl">Welcome back</h1>
       <p className="mt-2 text-sm text-ink/60">
-        ananya@dabba.test · meera@dabba.test · admin@dabba.test — password123
+        Email, phone, or account ID — ananya@dabba.test / 9876543210 · password123
       </p>
       <form onSubmit={onSubmit} className="paper-card mt-6 space-y-4 rounded-3xl p-6">
         <label className="block text-sm">
-          Email
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-2 w-full rounded-2xl border border-ink/10 bg-white/80 px-4 py-3" />
+          Email or user ID
+          <input
+            type="text"
+            autoComplete="username"
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            placeholder="Email, phone, or account ID"
+            className="mt-2 w-full rounded-2xl border border-ink/10 bg-white/80 px-4 py-3"
+          />
         </label>
         <label className="block text-sm">
           Password
@@ -44,7 +51,7 @@ export default function Login() {
           type="button"
           onClick={async () => {
             setError("");
-            const { data } = await api.post("/api/auth/forgot-password", { email });
+            const { data } = await api.post("/api/auth/forgot-password", { identifier, email: identifier });
             if (data.resetToken) {
               const next = window.prompt("Reset code received. Enter a new password.", "password123");
               if (!next) return;

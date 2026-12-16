@@ -117,7 +117,7 @@ export async function assignSafeSubstitute(req, res) {
       where: { id: delivery.id },
       data: { status: "SKIPPED", notes: "Marked unavailable after allergy review" },
     });
-    await creditAllergySkip(delivery.subscription.customerId, delivery.deliveryDate, delivery.mealType);
+    await creditAllergySkip(delivery.subscription.customerId, delivery.deliveryDate, delivery.mealType, delivery.subscriptionId);
     await writeAllergyLogs({
       customerId: delivery.subscription.customerId,
       providerId: delivery.subscription.providerId,

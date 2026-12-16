@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { kitchenImage } from "../lib/kitchenImages";
 
 export default function ProviderDetail() {
   const { id } = useParams();
@@ -68,7 +69,15 @@ export default function ProviderDetail() {
   return (
     <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
       <section>
-        <p className="text-5xl">{provider.emoji || "🍱"}</p>
+        <img
+          src={kitchenImage(provider)}
+          alt={provider.businessName}
+          className="h-56 w-full rounded-[2rem] object-cover"
+          onError={(event) => {
+            event.currentTarget.onerror = null;
+            event.currentTarget.src = "https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=1200&q=80";
+          }}
+        />
         <h1 className="mt-4 font-display text-4xl">{provider.businessName}</h1>
         <p className="mt-3 leading-7 text-ink/70">{provider.description}</p>
         <p className="mt-4 text-sm text-ink/50">

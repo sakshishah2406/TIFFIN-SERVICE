@@ -23,6 +23,8 @@ export default function Kitchen() {
     items: "Sambar rice, Poriyal, Coconut chutney",
   });
   const [broadcast, setBroadcast] = useState("");
+  const [holiday, setHoliday] = useState({ date: "", reason: "" });
+  const [holidayNote, setHolidayNote] = useState("");
   const [plan, setPlan] = useState({ title: "Monthly lunch", price: 2999, mealType: "LUNCH", durationDays: 30 });
 
   async function load() {
@@ -75,6 +77,31 @@ export default function Kitchen() {
     await api.post("/api/providers/me/broadcasts", { message: broadcast });
     setBroadcast("");
     await load();
+  }
+
+  async function addHoliday(event) {
+    event.preventDefault();
+    setHolidayNote("");
+    try {
+      const { data } = await api.post("/api/providers/me/holidays", holiday);
+      setHoliday({ date: "", reason: "" });
+      setHolidayNote(
+        `Closed. ${data.notified} subscriber${data.notified === 1 ? "" : "s"} notified${data.cancelledDeliveries ? `, ${data.cancelledDeliveries} delivery ticket${data.cancelledDeliveries === 1 ? "" : "s"} cancelled` : ""}.`,
+      );
+      await load();
+    } catch (err) {
+      setHolidayNote(err.response?.data?.message || "Could not mark this day closed");
+    }
+  }
+
+  async function removeHoliday(id) {
+    setHolidayNote("");
+    try {
+      await api.delete(`/api/providers/me/holidays/${id}`);
+      await load();
+    } catch (err) {
+      setHolidayNote(err.response?.data?.message || "Could not reopen this day");
+    }
   }
 
   if (error && !board) {
@@ -258,6 +285,55 @@ export default function Kitchen() {
           </ul>
         </form>
       </div>
+
+      <form onSubmit={addHoliday} className="paper-card space-y-3 rounded-3xl p-6">
+        <h2 className="font-display text-2xl">Kitchen closed days</h2>
+        <p className="text-sm text-ink/60">
+          Mark festivals, maintenance or emergencies. No deliveries are generated that day and subscribers are notified.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
+          <input
+            type="date"
+            required
+            min={new Date().toLocaleDateString("en-CA")}
+            value={holiday.date}
+            onChange={(e) => setHoliday({ ...holiday, date: e.target.value })}
+            className="rounded-2xl border border-ink/10 bg-white/80 px-4 py-3 text-sm"
+          />
+          <input
+            required
+            list="holiday-reasons"
+            value={holiday.reason}
+            onChange={(e) => setHoliday({ ...holiday, reason: e.target.value })}
+            placeholder="Reason, e.g. Diwali"
+            className="rounded-2xl border border-ink/10 bg-white/80 px-4 py-3 text-sm"
+          />
+          <datalist id="holiday-reasons">
+            <option value="Diwali" />
+            <option value="Holi" />
+            <option value="Maintenance" />
+            <option value="Emergency closure" />
+          </datalist>
+          <button type="submit" className="rounded-full bg-ink px-5 py-2.5 text-sm text-cream">Mark closed</button>
+        </div>
+        {holidayNote && <p className="text-sm text-ink/70">{holidayNote}</p>}
+        <ul className="divide-y divide-ink/5 text-sm">
+          {(board.holidays || []).map((row) => (
+            <li key={row.id} className="flex items-center justify-between gap-3 py-2">
+              <span>
+                <span className="font-medium">
+                  {new Date(row.date).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}
+                </span>
+                <span className="text-ink/60"> · {row.reason}</span>
+              </span>
+              <button type="button" onClick={() => removeHoliday(row.id)} className="text-xs text-rust">
+                Reopen
+              </button>
+            </li>
+          ))}
+          {(board.holidays || []).length === 0 && <li className="py-2 text-ink/50">No upcoming closures.</li>}
+        </ul>
+      </form>
     </div>
   );
 }

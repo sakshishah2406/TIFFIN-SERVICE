@@ -3,6 +3,7 @@ import { Bell, LogOut, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { homePath } from "../lib/intent";
 import DabbaMark from "./DabbaMark";
+import ProfileIcon from "./ProfileIcon";
 
 const linkClass = ({ isActive }) =>
   `text-sm ${isActive ? "text-rust font-semibold" : "text-ink/70 hover:text-ink"}`;
@@ -16,7 +17,7 @@ export default function Navbar() {
         <Link to={homePath(user)} className="flex items-center gap-3">
           <DabbaMark className="h-10 w-10" />
           <div>
-            <p className="font-display text-xl leading-none text-ink">Dabba</p>
+            <p className="font-display text-xl leading-none text-ink">DabbaFlow</p>
             <p className="text-[11px] uppercase tracking-[0.18em] text-ink/50">subscription kitchen</p>
           </div>
         </Link>
@@ -61,8 +62,9 @@ export default function Navbar() {
               <Link to="/notifications" className="rounded-full border border-ink/10 bg-white/70 p-2">
                 <Bell size={16} />
               </Link>
-              <Link to="/profile" className="hidden text-sm text-ink/70 sm:block">
-                {user.name.split(" ")[0]}
+              <Link to="/profile" className="flex items-center gap-2" aria-label="Open profile">
+                <ProfileIcon user={user} />
+                <span className="hidden text-sm text-ink/70 sm:block">{user.name.split(" ")[0]}</span>
               </Link>
               <button type="button" onClick={logout} className="rounded-full border border-ink/10 bg-white/70 p-2" aria-label="Sign out">
                 <LogOut size={16} />

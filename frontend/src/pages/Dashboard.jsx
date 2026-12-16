@@ -10,6 +10,7 @@ export default function Dashboard() {
   const [addresses, setAddresses] = useState([]);
   const [insights, setInsights] = useState({ profile: null, renewals: [] });
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     api.get("/api/subscriptions").then((res) => setSubscriptions(res.data.subscriptions));
@@ -98,6 +99,29 @@ export default function Dashboard() {
     setSubscriptions(data.subscriptions);
   }
 
+  async function cancel(sub) {
+    setError("");
+    setNotice("");
+    const ok = window.confirm(
+      `Cancel ${sub.provider.businessName}?\n\nFuture deliveries stop and unserved days are refunded to your wallet. Today's meal is still delivered if its cutoff has passed. This can't be undone.`,
+    );
+    if (!ok) return;
+    try {
+      const { data } = await api.post(`/api/subscriptions/${sub.id}/cancel`);
+      setNotice(data.message);
+      const [subs, dels, walletRes] = await Promise.all([
+        api.get("/api/subscriptions"),
+        api.get("/api/deliveries"),
+        api.get("/api/account/wallet"),
+      ]);
+      setSubscriptions(subs.data.subscriptions);
+      setDeliveries(dels.data.deliveries);
+      setWallet(walletRes.data);
+    } catch (err) {
+      setError(cutoffError(err));
+    }
+  }
+
   async function renew(subscriptionId) {
     setError("");
     try {
@@ -138,6 +162,7 @@ export default function Dashboard() {
         <p className="text-sm text-ink/60">Wallet ₹{wallet?.balance ?? 0}</p>
       </div>
       {error && <p className="rounded-2xl bg-rust/10 px-4 py-3 text-sm text-rust">{error}</p>}
+      {notice && <p className="rounded-2xl bg-leaf/10 px-4 py-3 text-sm text-leaf">{notice}</p>}
       <p className="text-sm text-ink/50">Lunch edits close at 10:00 AM. Dinner edits close at 4:00 PM.</p>
 
       {insights.renewals?.map((rec) => (
@@ -223,6 +248,7 @@ export default function Dashboard() {
             <p className="mt-1 text-sm text-ink/65">
               Likes {sub.likes.join(", ") || "—"} · Dislikes {sub.dislikes.join(", ") || "—"} · {sub.spicePreference}
             </p>
+            {["ACTIVE", "PAUSED"].includes(sub.status) && (
             <div className="mt-4 flex flex-wrap gap-2">
               <button type="button" onClick={() => skip(sub, "today")} className="rounded-full border border-ink/10 px-4 py-2 text-sm">
                 Skip today
@@ -273,7 +299,15 @@ export default function Dashboard() {
               <Link to="/complaints" className="rounded-full border border-ink/10 px-4 py-2 text-sm">
                 Complaints
               </Link>
+              <button
+                type="button"
+                onClick={() => cancel(sub)}
+                className="rounded-full border border-rust/30 px-4 py-2 text-sm text-rust"
+              >
+                Cancel subscription
+              </button>
             </div>
+            )}
           </article>
         ))}
         {subscriptions.length === 0 && (

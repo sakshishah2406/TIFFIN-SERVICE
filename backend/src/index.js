@@ -1,3 +1,4 @@
+import "./config/timezone.js";
 import { startServer } from "./server.js";
 
 startServer().catch((error) => {

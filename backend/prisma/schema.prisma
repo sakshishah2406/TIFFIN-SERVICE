@@ -90,6 +90,7 @@ model User {
   password      String
   role          Role     @default(CUSTOMER)
   walletBalance      Float    @default(0.0)
+  allergyOnboarded   Boolean  @default(false)
   avatarUrl          String?
   resetToken         String?
   resetTokenExpires  DateTime?
@@ -121,6 +122,7 @@ model Address {
   pincode    String
   landmark   String?
   isDefault  Boolean    @default(false)
+  deletedAt  DateTime?
   deliveries Delivery[]
 }
 

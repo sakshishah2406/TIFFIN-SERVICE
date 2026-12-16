@@ -1,37 +1,14 @@
-// Validates cut-off rules for skip, pause, and temporary address modifications
+import { cutoffStatus } from "../utils/cutoff.js";
+
+// Validates cut-off rules for skip, pause, add-on, and temporary address modifications.
+// Cutoffs are evaluated in India time (Asia/Kolkata), regardless of the server's timezone.
 export const validateCutoff = (req, res, next) => {
-  const now = new Date();
-  const currentHour = now.getHours();
-  const targetMealType = req.body.mealType || "LUNCH";
+  const targetMealType = req.body?.mealType || "LUNCH";
+  const targetDate = req.body?.targetDate || req.body?.skipDate || req.body?.startDate || req.body?.date || Date.now();
 
-  // Check if modification request is for today
-  const targetDate = new Date(req.body.targetDate || req.body.skipDate || req.body.startDate || Date.now());
-  const isToday = targetDate.toDateString() === now.toDateString();
-
-  if (isToday) {
-    if (targetMealType === "LUNCH" && currentHour >= 10) {
-      return res.status(400).json({
-        error: "Cutoff passed! Lunch adjustments close daily at 10:00 AM.",
-      });
-    }
-    if (targetMealType === "DINNER" && currentHour >= 16) {
-      return res.status(400).json({
-        error: "Cutoff passed! Dinner adjustments close daily at 4:00 PM.",
-      });
-    }
-    if (targetMealType === "BOTH") {
-      if (currentHour >= 16) {
-        return res.status(400).json({
-          error: "Cutoff passed! Dinner adjustments close daily at 4:00 PM.",
-        });
-      }
-      if (currentHour >= 10) {
-        return res.status(400).json({
-          error: "Cutoff passed! Lunch adjustments close daily at 10:00 AM.",
-        });
-      }
-    }
+  const status = cutoffStatus(targetDate, targetMealType);
+  if (status.closed) {
+    return res.status(400).json({ error: status.message, message: status.message });
   }
-
   next();
 };

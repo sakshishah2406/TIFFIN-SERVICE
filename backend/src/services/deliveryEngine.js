@@ -6,6 +6,7 @@ import {
   evaluateMenuSafety,
   writeAllergyLogs,
 } from "./allergySafety.js";
+import { creditOnce, holidayCreditReason, skipCreditReason } from "./billing.js";
 
 function dayBounds(targetDate = new Date()) {
   const startOfDay = new Date(targetDate);
@@ -41,10 +42,11 @@ export const runDailyDeliveryGeneration = async (targetDate = new Date()) => {
       provider: { isOperating: true },
     },
     include: {
+      provider: { select: { businessName: true } },
       customer: {
         include: {
           allergies: true,
-          addresses: { where: { isDefault: true } },
+          addresses: { where: { isDefault: true, deletedAt: null } },
         },
       },
       skips: { where: { skipDate: { gte: startOfDay, lte: endOfDay } } },
@@ -66,21 +68,21 @@ export const runDailyDeliveryGeneration = async (targetDate = new Date()) => {
     });
 
     if (isHoliday || sub.pauses.length > 0 || sub.skips.length > 0) {
-      if (sub.skips.length > 0) {
-        await prisma.$transaction([
-          prisma.user.update({
-            where: { id: sub.customerId },
-            data: { walletBalance: { increment: SKIP_CREDIT } },
-          }),
-          prisma.walletTransaction.create({
-            data: {
-              userId: sub.customerId,
-              amount: SKIP_CREDIT,
-              type: "CREDIT",
-              reason: `Skip meal refund for ${startOfDay.toISOString().split("T")[0]}`,
-            },
-          }),
-        ]);
+      const dateKey = startOfDay.toISOString().split("T")[0];
+      // Paused days are not owed. A skip and a closure on the same day earn one credit (the skip).
+      let reason = null;
+      if (sub.pauses.length === 0 && sub.skips.length > 0) {
+        reason = skipCreditReason({ date: dateKey, mealType: sub.mealType, subscriptionId: sub.id });
+      } else if (sub.pauses.length === 0 && isHoliday) {
+        reason = holidayCreditReason({
+          date: dateKey,
+          holidayReason: isHoliday.reason,
+          providerName: sub.provider.businessName,
+          mealType: sub.mealType,
+          subscriptionId: sub.id,
+        });
+      }
+      if (reason && (await creditOnce({ userId: sub.customerId, amount: SKIP_CREDIT, reason }))) {
         stats.credited += 1;
       }
       stats.skipped += 1;
@@ -118,7 +120,7 @@ export const runDailyDeliveryGeneration = async (targetDate = new Date()) => {
       const safety = evaluateMenuSafety(menu, customerAllergies);
 
       if (safety.mustSkipMeal) {
-        await creditAllergySkip(sub.customerId, startOfDay, mealType);
+        await creditAllergySkip(sub.customerId, startOfDay, mealType, sub.id);
         await writeAllergyLogs({
           customerId: sub.customerId,
           providerId: sub.providerId,

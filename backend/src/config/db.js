@@ -1,3 +1,4 @@
+import "./timezone.js";
 import { PrismaClient } from "@prisma/client";
 
 const globalForPrisma = globalThis;

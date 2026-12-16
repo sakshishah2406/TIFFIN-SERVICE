@@ -24,8 +24,8 @@ export function AuthProvider({ children }) {
     () => ({
       user,
       loading,
-      async login(email, password) {
-        const { data } = await api.post("/api/auth/login", { email, password });
+      async login(identifier, password) {
+        const { data } = await api.post("/api/auth/login", { identifier, email: identifier, password });
         localStorage.setItem("dabba_token", data.token);
         setUser(data.user);
         return data.user;

@@ -1,4 +1,5 @@
 import { prisma } from "../config/db.js";
+import { allergyCreditReason, creditOnce } from "./billing.js";
 
 export const SKIP_CREDIT = 100;
 
@@ -87,19 +88,11 @@ export async function writeAllergyLogs({ customerId, providerId, deliveryId, dat
   });
 }
 
-export async function creditAllergySkip(userId, date, mealType) {
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: userId },
-      data: { walletBalance: { increment: SKIP_CREDIT } },
-    }),
-    prisma.walletTransaction.create({
-      data: {
-        userId,
-        amount: SKIP_CREDIT,
-        type: "CREDIT",
-        reason: `Allergy skip credit · ${mealType} · ${date.toISOString().slice(0, 10)}`,
-      },
-    }),
-  ]);
+/** Credit one meal skipped for allergy safety. Paid once per subscription, day and meal, even if rerun. */
+export async function creditAllergySkip(userId, date, mealType, subscriptionId) {
+  return creditOnce({
+    userId,
+    amount: SKIP_CREDIT,
+    reason: allergyCreditReason({ date: new Date(date).toISOString().slice(0, 10), mealType, subscriptionId }),
+  });
 }
